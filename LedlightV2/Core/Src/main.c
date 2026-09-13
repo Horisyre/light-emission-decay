@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "fatfs.h"
+#include "AS7341.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -43,6 +44,8 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+I2C_HandleTypeDef hi2c3;
+
 SPI_HandleTypeDef hspi1;
 
 UART_HandleTypeDef huart2;
@@ -56,6 +59,7 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_SPI1_Init(void);
 static void MX_USART2_UART_Init(void);
+static void MX_I2C3_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -107,6 +111,7 @@ int main(void)
   MX_SPI1_Init();
   MX_USART2_UART_Init();
   MX_FATFS_Init();
+  MX_I2C3_Init();
   /* USER CODE BEGIN 2 */
   myprintf("\r\n~ SD card demo by kiwih ~\r\n\r\n");
 
@@ -124,46 +129,6 @@ int main(void)
 	while(1);
   }
 
-  //Let's get some statistics from the SD card
-  DWORD free_clusters, free_sectors, total_sectors;
-
-  FATFS* getFreeFs;
-
-  fres = f_getfree("", &free_clusters, &getFreeFs);
-  if (fres != FR_OK) {
-	myprintf("f_getfree error (%i)\r\n", fres);
-	while(1);
-  }
-
-  //Formula comes from ChaN's documentation
-  total_sectors = (getFreeFs->n_fatent - 2) * getFreeFs->csize;
-  free_sectors = free_clusters * getFreeFs->csize;
-
-  myprintf("SD card stats:\r\n%10lu KiB total drive space.\r\n%10lu KiB available.\r\n", total_sectors / 2, free_sectors / 2);
-
-  //Now let's try to open file "test.txt"
-  fres = f_open(&fil, "test.txt", FA_READ);
-  if (fres != FR_OK) {
-	myprintf("f_open error (%i)\r\n", fres);
-	while(1);
-  }
-  myprintf("I was able to open 'test.txt' for reading!\r\n");
-
-  //Read 30 bytes from "test.txt" on the SD card
-  BYTE readBuf[30];
-
-  //We can either use f_read OR f_gets to get data out of files
-  //f_gets is a wrapper on f_read that does some string formatting for us
-  TCHAR* rres = f_gets((TCHAR*)readBuf, 30, &fil);
-  if(rres != 0) {
-	myprintf("Read string from 'test.txt' contents: %s\r\n", readBuf);
-  } else {
-	myprintf("f_gets error (%i)\r\n", fres);
-  }
-
-  //Be a tidy kiwi - don't forget to close your file!
-  f_close(&fil);
-
   //Now let's try and write a file "write.txt"
   fres = f_open(&fil, "write.txt", FA_WRITE | FA_OPEN_ALWAYS | FA_CREATE_ALWAYS);
   if(fres == FR_OK) {
@@ -172,21 +137,8 @@ int main(void)
 	myprintf("f_open error (%i)\r\n", fres);
   }
 
-  //Copy in a string
-  strncpy((char*)readBuf, "a new file is made!", 19);
-  UINT bytesWrote;
-  fres = f_write(&fil, readBuf, 19, &bytesWrote);
-  if(fres == FR_OK) {
-	myprintf("Wrote %i bytes to 'write.txt'!\r\n", bytesWrote);
-  } else {
-	myprintf("f_write error (%i)\r\n", fres);
-  }
-
-  //Be a tidy kiwi - don't forget to close your file!
-  f_close(&fil);
-
-  //We're done, so de-mount the drive
-  f_mount(NULL, "", 0);
+  // go to end of file
+  f_lseek(&fil, f_size(&fil));
 
   /* USER CODE END 2 */
 
@@ -195,6 +147,48 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
+
+	  AS7341_Data6_t data1;
+	  AS7341_Data6b_t data2;
+
+      //Start spectrum measurement
+      //Channel mapping mode: 1.eF1F4ClearNIR,2.eF5F8ClearNIR
+      as7341.startMeasure(as7341.eF1F4ClearNIR);
+      //Read the value of sensor data channel 0~5, under eF1F4ClearNIR
+      data1 = as7341.readSpectralDataOne();
+
+      char buffer[200];
+
+      sprintf(buffer, "%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\r\n",
+              data1.F1,
+              data1.F2,
+              data1.F3,
+              data1.F4,
+              data2.F5,
+              data2.F6,
+              data2.F7,
+              data2.F8,
+              data2.CLEAR,
+              data2.NIR);
+
+      /*      "F1(405-425nm)"
+              "F2(435-455nm)"
+              "F3(470-490nm)"
+              "F4(505-525nm)"
+              "F5(545-565nm)"
+              "F6(580-600nm)"
+              "F7(620-640nm)"
+              "F8(670-690nm)"
+              "Clear:%u\r\n"
+              "NIR:%u\r\n",
+      */
+      UINT bytesWrote;
+      f_write(&fil, buffer, strlen(buffer), &bytesWrote);
+
+      // Make sure data is actually written
+      f_sync(&fil);
+
+      HAL_Delay(1000);
 
     /* USER CODE BEGIN 3 */
   }
@@ -245,6 +239,40 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief I2C3 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_I2C3_Init(void)
+{
+
+  /* USER CODE BEGIN I2C3_Init 0 */
+
+  /* USER CODE END I2C3_Init 0 */
+
+  /* USER CODE BEGIN I2C3_Init 1 */
+
+  /* USER CODE END I2C3_Init 1 */
+  hi2c3.Instance = I2C3;
+  hi2c3.Init.ClockSpeed = 100000;
+  hi2c3.Init.DutyCycle = I2C_DUTYCYCLE_2;
+  hi2c3.Init.OwnAddress1 = 0;
+  hi2c3.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  hi2c3.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+  hi2c3.Init.OwnAddress2 = 0;
+  hi2c3.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+  hi2c3.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+  if (HAL_I2C_Init(&hi2c3) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN I2C3_Init 2 */
+
+  /* USER CODE END I2C3_Init 2 */
+
 }
 
 /**
