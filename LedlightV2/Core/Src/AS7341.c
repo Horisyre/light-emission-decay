@@ -18,11 +18,37 @@ static HAL_StatusTypeDef wr(AS7341_Handle_t *d, uint8_t reg,
                              I2C_MEMADD_SIZE_8BIT, (uint8_t *)buf, len, 100);
 }
 
-static HAL_StatusTypeDef rd(AS7341_Handle_t *d, uint8_t reg,
-                            uint8_t *buf, uint16_t len)
+static HAL_StatusTypeDef rd(AS7341_Handle_t *d,
+                            uint8_t reg,
+                            uint8_t *buf,
+                            uint16_t len)
 {
-    return HAL_I2C_Mem_Read(d->hi2c, AS7341_I2C_ADDR, reg,
-                            I2C_MEMADD_SIZE_8BIT, buf, len, 100);
+    HAL_StatusTypeDef status;
+
+    // Send register address
+    status = HAL_I2C_Master_Transmit(
+        d->hi2c,
+        AS7341_I2C_ADDR,
+        &reg,
+        1,
+        100
+    );
+
+    if (status != HAL_OK)
+        return status;
+
+    HAL_Delay(10);
+
+    // Read register data
+    status = HAL_I2C_Master_Receive(
+        d->hi2c,
+        AS7341_I2C_ADDR,
+        buf,
+        len,
+        100
+    );
+
+    return status;
 }
 
 static HAL_StatusTypeDef wr8(AS7341_Handle_t *d, uint8_t reg, uint8_t value)
@@ -33,7 +59,11 @@ static HAL_StatusTypeDef wr8(AS7341_Handle_t *d, uint8_t reg, uint8_t value)
 static uint8_t rd8(AS7341_Handle_t *d, uint8_t reg)
 {
     uint8_t value = 0;
-    (void)rd(d, reg, &value, 1);
+
+    HAL_StatusTypeDef status;
+
+    status = rd(d, reg, &value, 1);
+
     return value;
 }
 

@@ -113,6 +113,8 @@ int main(void)
   MX_FATFS_Init();
   MX_I2C3_Init();
   /* USER CODE BEGIN 2 */
+
+
   myprintf("\r\n~ SD card demo by kiwih ~\r\n\r\n");
 
   HAL_Delay(1000); //a short delay is important to let the SD card settle
@@ -140,6 +142,11 @@ int main(void)
   // go to end of file
   f_lseek(&fil, f_size(&fil));
 
+  //variable for as7341 communication
+  AS7341_Handle_t as7341;
+  AS7341_Init(&as7341, &hi2c3, AS7341_MODE_SPM);
+  AS7341_Data6_t data1;
+  AS7341_Data6b_t data2;
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -147,15 +154,18 @@ int main(void)
   while (1)
   {
     /* USER CODE END WHILE */
-
-	  AS7341_Data6_t data1;
-	  AS7341_Data6b_t data2;
-
-      //Start spectrum measurement
+	  //Start spectrum measurement
       //Channel mapping mode: 1.eF1F4ClearNIR,2.eF5F8ClearNIR
-      as7341.startMeasure(as7341.eF1F4ClearNIR);
-      //Read the value of sensor data channel 0~5, under eF1F4ClearNIR
-      data1 = as7341.readSpectralDataOne();
+	  HAL_StatusTypeDef led_status;
+	  HAL_StatusTypeDef current_status;
+	  led_status = AS7341_EnableLED(&as7341, 1);
+	  HAL_Delay(2000);
+	  current_status = AS7341_ControlLED(&as7341, 20);
+	  AS7341_StartMeasure(&as7341, AS7341_CH_F1_F4_CLEAR_NIR);
+	  AS7341_ReadSpectralDataOne(&as7341, &data1);
+	  //Channel mapping mode: 1.eF1F4ClearNIR,2.eF5F8ClearNIR
+	  AS7341_StartMeasure(&as7341, AS7341_CH_F5_F8_CLEAR_NIR);
+	  AS7341_ReadSpectralDataTwo(&as7341, &data2);
 
       char buffer[200];
 
